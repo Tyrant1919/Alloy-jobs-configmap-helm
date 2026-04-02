@@ -1,0 +1,6 @@
+apiVersion: v2
+name: alloy-config
+description: Helm chart that renders a Grafana Alloy config ConfigMap
+type: application
+version: 0.1.0
+appVersion: "1.0"

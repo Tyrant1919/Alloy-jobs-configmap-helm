@@ -1,0 +1,202 @@
+{{- if .Values.alloy.configMap.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "alloy-config.configMapName" . }}
+  labels:
+    {{- include "alloy-config.labels" . | nindent 4 }}
+    {{- with .Values.alloy.configMap.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with .Values.alloy.configMap.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  config.alloy: |
+    {{- range $remoteWrite := .Values.alloy.metrics.remoteWrites }}
+    prometheus.remote_write "{{ $remoteWrite.name }}" {
+      endpoint {
+        url = {{ $remoteWrite.url | quote }}
+        {{- with $remoteWrite.headers }}
+        headers = {
+          {{- range $key, $value := . }}
+          {{ $key | quote }} = {{ $value | quote }},
+          {{- end }}
+        }
+        {{- end }}
+        {{- with $remoteWrite.basicAuth }}
+        basic_auth {
+          username = {{ .username | quote }}
+          password = {{ .password | quote }}
+        }
+        {{- end }}
+        {{- with $remoteWrite.authorization }}
+        authorization {
+          type        = {{ .type | default "Bearer" | quote }}
+          credentials = {{ .credentials | quote }}
+        }
+        {{- end }}
+        {{- with $remoteWrite.bearerToken }}
+        bearer_token = {{ . | quote }}
+        {{- end }}
+        {{- with $remoteWrite.tlsConfig }}
+        tls_config {
+          {{- with .caFile }}
+          ca_file = {{ . | quote }}
+          {{- end }}
+          {{- with .certFile }}
+          cert_file = {{ . | quote }}
+          {{- end }}
+          {{- with .keyFile }}
+          key_file = {{ . | quote }}
+          {{- end }}
+          {{- with .serverName }}
+          server_name = {{ . | quote }}
+          {{- end }}
+          {{- if hasKey . "insecureSkipVerify" }}
+          insecure_skip_verify = {{ .insecureSkipVerify }}
+          {{- end }}
+        }
+        {{- end }}
+      }
+      {{- with $remoteWrite.externalLabels }}
+      external_labels = {
+        {{- range $key, $value := . }}
+        {{ $key | quote }} = {{ $value | quote }},
+        {{- end }}
+      }
+      {{- end }}
+    }
+
+    {{- end }}
+    {{- range $exporter := .Values.alloy.metrics.blackboxExporters }}
+    {{- if $exporter.enabled }}
+    {{- if not (or $exporter.configFile $exporter.config) }}
+    {{- fail (printf "alloy.metrics.blackboxExporters[%s] must set either configFile or config" $exporter.name) }}
+    {{- end }}
+    prometheus.exporter.blackbox "{{ $exporter.name }}" {
+      {{- with $exporter.configFile }}
+      config_file = {{ . | quote }}
+      {{- end }}
+      {{- with $exporter.config }}
+      config = {{ . | toJson }}
+      {{- end }}
+      {{- with $exporter.probeTimeoutOffset }}
+      probe_timeout_offset = {{ . | quote }}
+      {{- end }}
+      {{- with $exporter.targets }}
+      targets = [
+        {{- range . }}
+        {
+          {{- range $key, $value := . }}
+          {{ $key | quote }} = {{ $value | quote }},
+          {{- end }}
+        },
+        {{- end }}
+      ]
+      {{- else }}
+      {{- range $target := $exporter.targetBlocks }}
+      target {
+        name    = {{ $target.name | quote }}
+        address = {{ $target.address | quote }}
+        {{- with $target.module }}
+        module  = {{ . | quote }}
+        {{- end }}
+        {{- with $target.labels }}
+        labels = {
+          {{- range $key, $value := . }}
+          {{ $key | quote }} = {{ $value | quote }},
+          {{- end }}
+        }
+        {{- end }}
+      }
+      {{- end }}
+      {{- end }}
+    }
+
+    {{- end }}
+    {{- end }}
+    {{- range $job := .Values.alloy.metrics.scrapeJobs }}
+    {{- if $job.enabled }}
+    prometheus.scrape "{{ $job.name }}" {
+      targets = [
+        {{- range $target := $job.targets }}
+        {
+          "__address__" = {{ $target.address | quote }},
+          {{- range $key, $value := $target.labels }}
+          {{ $key | quote }} = {{ $value | quote }},
+          {{- end }}
+        },
+        {{- end }}
+      ]
+      {{- if $job.forwardTo }}
+      forward_to = [{{- range $index, $receiver := $job.forwardTo }}{{- if $index }}, {{ end }}{{ $receiver }}{{- end }}]
+      {{- else }}
+      forward_to = {{ include "alloy-config.defaultForwardTo" $ }}
+      {{- end }}
+      {{- with $job.scrapeInterval }}
+      scrape_interval = {{ . | quote }}
+      {{- end }}
+      {{- with $job.scrapeTimeout }}
+      scrape_timeout = {{ . | quote }}
+      {{- end }}
+      {{- with $job.metricsPath }}
+      metrics_path = {{ . | quote }}
+      {{- end }}
+      {{- with $job.scheme }}
+      scheme = {{ . | quote }}
+      {{- end }}
+      {{- if hasKey $job "honorLabels" }}
+      honor_labels = {{ $job.honorLabels }}
+      {{- end }}
+      {{- if hasKey $job "honorTimestamps" }}
+      honor_timestamps = {{ $job.honorTimestamps }}
+      {{- end }}
+      {{- with $job.params }}
+      params = {
+        {{- range $key, $values := . }}
+        {{ $key | quote }} = [{{- range $index, $value := $values }}{{- if $index }}, {{ end }}{{ $value | quote }}{{- end }}],
+        {{- end }}
+      }
+      {{- end }}
+      {{- with $job.authorization }}
+      authorization {
+        type        = {{ .type | default "Bearer" | quote }}
+        credentials = {{ .credentials | quote }}
+      }
+      {{- end }}
+      {{- with $job.tlsConfig }}
+      tls_config {
+        {{- with .caFile }}
+        ca_file = {{ . | quote }}
+        {{- end }}
+        {{- with .certFile }}
+        cert_file = {{ . | quote }}
+        {{- end }}
+        {{- with .keyFile }}
+        key_file = {{ . | quote }}
+        {{- end }}
+        {{- with .serverName }}
+        server_name = {{ . | quote }}
+        {{- end }}
+        {{- if hasKey . "insecureSkipVerify" }}
+        insecure_skip_verify = {{ .insecureSkipVerify }}
+        {{- end }}
+      }
+      {{- end }}
+      {{- with $job.clustering }}
+      clustering {
+        {{- if hasKey . "enabled" }}
+        enabled = {{ .enabled }}
+        {{- end }}
+      }
+      {{- end }}
+    }
+
+    {{- end }}
+    {{- end }}
+    {{- with .Values.alloy.extraConfig }}
+    {{ . | nindent 4 }}
+    {{- end }}
+{{- end }}

@@ -6,18 +6,31 @@ The default values are oriented around `prometheus.scrape` for targets outside t
 
 The chart can also render `prometheus.exporter.blackbox` components using either repeated `target {}` blocks or a raw `targets = [...]` list.
 
+To send scraped metrics to a Prometheus server, use `alloy.metrics.prometheusWrite`. Alloy's writer component is `prometheus.remote_write`, so the chart renders that block for Prometheus-compatible remote write receivers.
+
 ## Example
 
 ```yaml
 alloy:
   metrics:
-    remoteWrites:
-      - name: mimir
-        url: "http://mimir-distributor.mimir.svc.cluster.local:8080/api/v1/push"
-        headers:
-          X-Scope-OrgID: "tenant"
-        externalLabels:
-          cluster: apps
+    prometheusWrite:
+      enabled: true
+      name: prometheus
+      url: "http://prometheus.monitoring.svc.cluster.local:9090/api/v1/write"
+      remoteTimeout: "30s"
+      externalLabels:
+        cluster: prod
+      queueConfig:
+        capacity: 2500
+        maxShards: 10
+        minShards: 1
+        maxSamplesPerSend: 500
+        batchSendDeadline: "5s"
+      metadataConfig:
+        send: true
+        sendInterval: "1m"
+      wal:
+        truncateFrequency: "2h"
 
     blackboxExporters:
       - name: http-probe
@@ -55,6 +68,9 @@ alloy:
         scheme: "http"
         clustering:
           enabled: false
+      - name: http-probe
+        enabled: true
+        blackboxExporter: http-probe
 
   extraConfig: |
     logging {
@@ -65,8 +81,11 @@ alloy:
 
 ## Notes
 
-- If a scrape job omits `forwardTo`, the chart automatically forwards to every configured `prometheus.remote_write.<name>.receiver`.
+- If a scrape job omits `forwardTo`, the chart automatically forwards to `alloy.metrics.prometheusWrite` when it is enabled.
 - If you want to forward somewhere else, set `forwardTo` explicitly with Alloy receiver references.
+- A scrape job can source targets from `targets` (static list), `blackboxExporter` (named `prometheus.exporter.blackbox` component), or `targetsFrom` (raw Alloy expression).
+- Prometheus must have remote write ingest enabled for this to work, typically by exposing `/api/v1/write` with the Prometheus remote write receiver turned on.
+- `alloy.metrics.prometheusWrite` supports common writer options such as `remoteTimeout`, `headers`, `basicAuth`, `authorization`, `bearerToken`, `bearerTokenFile`, `tlsConfig`, `queueConfig`, `metadataConfig`, `writeRelabelConfigs`, `externalLabels`, and `wal`.
 - Each enabled `prometheus.exporter.blackbox` entry must set either `configFile` or `config`.
 - For `prometheus.exporter.blackbox`, use either `targetBlocks` or `targets`; the template prefers `targets` when both are set.
 - `alloy.extraConfig` is appended verbatim to the generated `config.alloy`.

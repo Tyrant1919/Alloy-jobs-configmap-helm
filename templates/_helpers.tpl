@@ -25,10 +25,199 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
+{{- define "alloy-config.componentLabel" -}}
+{{- $name := printf "%v" . -}}
+{{- $sanitized := regexReplaceAll "[^A-Za-z0-9_]" $name "_" -}}
+{{- if regexMatch "^[0-9]" $sanitized -}}
+{{- printf "_%s" $sanitized -}}
+{{- else -}}
+{{- $sanitized -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "alloy-config.defaultForwardTo" -}}
 {{- $receivers := list -}}
-{{- range .Values.alloy.metrics.remoteWrites -}}
-  {{- $receivers = append $receivers (printf "prometheus.remote_write.%s.receiver" .name) -}}
+{{- with .Values.alloy.metrics.prometheusWrite -}}
+{{- if and .enabled .name .url -}}
+  {{- $receivers = append $receivers (printf "prometheus.remote_write.%s.receiver" (include "alloy-config.componentLabel" .name)) -}}
+{{- end -}}
 {{- end -}}
 [{{- range $index, $receiver := $receivers }}{{- if $index }}, {{ end }}{{ $receiver }}{{- end }}]
+{{- end -}}
+
+{{- define "alloy-config.renderScrapeTargets" -}}
+{{- $job := .job -}}
+{{- if $job.targetsFrom }}
+targets = {{ $job.targetsFrom }}
+{{- else if $job.blackboxExporter }}
+targets = prometheus.exporter.blackbox.{{ include "alloy-config.componentLabel" $job.blackboxExporter }}.targets
+{{- else if $job.targets }}
+targets = [
+  {{- range $target := $job.targets }}
+  {
+    "__address__" = {{ $target.address | quote }},
+    {{- range $key, $value := $target.labels }}
+    {{ $key | quote }} = {{ $value | quote }},
+    {{- end }}
+  },
+  {{- end }}
+]
+{{- else }}
+{{- fail (printf "alloy.metrics.scrapeJobs[%s] must set one of targetsFrom, blackboxExporter, or targets" $job.name) }}
+{{- end }}
+{{- end -}}
+
+{{- define "alloy-config.renderRemoteWrite" -}}
+{{- $remoteWrite := . -}}
+{{- if not $remoteWrite.name -}}
+{{- fail "prometheus remote write entries must set name" -}}
+{{- end -}}
+{{- if not $remoteWrite.url -}}
+{{- fail (printf "prometheus remote write entry %q must set url" $remoteWrite.name) -}}
+{{- end -}}
+{{- $componentLabel := include "alloy-config.componentLabel" $remoteWrite.name -}}
+prometheus.remote_write "{{ $componentLabel }}" {
+  endpoint {
+    url = {{ $remoteWrite.url | quote }}
+    {{- with $remoteWrite.endpointName }}
+    name = {{ . | quote }}
+    {{- end }}
+    {{- with $remoteWrite.remoteTimeout }}
+    remote_timeout = {{ . | quote }}
+    {{- end }}
+    {{- with $remoteWrite.headers }}
+    headers = {
+      {{- range $key, $value := . }}
+      {{ $key | quote }} = {{ $value | quote }},
+      {{- end }}
+    }
+    {{- end }}
+    {{- with $remoteWrite.basicAuth }}
+    basic_auth {
+      username = {{ .username | quote }}
+      password = {{ .password | quote }}
+    }
+    {{- end }}
+    {{- with $remoteWrite.authorization }}
+    authorization {
+      type        = {{ .type | default "Bearer" | quote }}
+      credentials = {{ .credentials | quote }}
+    }
+    {{- end }}
+    {{- with $remoteWrite.bearerToken }}
+    bearer_token = {{ . | quote }}
+    {{- end }}
+    {{- with $remoteWrite.bearerTokenFile }}
+    bearer_token_file = {{ . | quote }}
+    {{- end }}
+    {{- with $remoteWrite.tlsConfig }}
+    tls_config {
+      {{- with .caFile }}
+      ca_file = {{ . | quote }}
+      {{- end }}
+      {{- with .certFile }}
+      cert_file = {{ . | quote }}
+      {{- end }}
+      {{- with .keyFile }}
+      key_file = {{ . | quote }}
+      {{- end }}
+      {{- with .serverName }}
+      server_name = {{ . | quote }}
+      {{- end }}
+      {{- with .minVersion }}
+      min_version = {{ . | quote }}
+      {{- end }}
+      {{- if hasKey . "insecureSkipVerify" }}
+      insecure_skip_verify = {{ .insecureSkipVerify }}
+      {{- end }}
+    }
+    {{- end }}
+    {{- with $remoteWrite.queueConfig }}
+    queue_config {
+      {{- with .capacity }}
+      capacity = {{ . }}
+      {{- end }}
+      {{- with .minShards }}
+      min_shards = {{ . }}
+      {{- end }}
+      {{- with .maxShards }}
+      max_shards = {{ . }}
+      {{- end }}
+      {{- with .maxSamplesPerSend }}
+      max_samples_per_send = {{ . }}
+      {{- end }}
+      {{- with .batchSendDeadline }}
+      batch_send_deadline = {{ . | quote }}
+      {{- end }}
+      {{- with .minBackoff }}
+      min_backoff = {{ . | quote }}
+      {{- end }}
+      {{- with .maxBackoff }}
+      max_backoff = {{ . | quote }}
+      {{- end }}
+      {{- if hasKey . "retryOnHttp429" }}
+      retry_on_http_429 = {{ .retryOnHttp429 }}
+      {{- end }}
+    }
+    {{- end }}
+    {{- with $remoteWrite.metadataConfig }}
+    metadata_config {
+      {{- if hasKey . "send" }}
+      send = {{ .send }}
+      {{- end }}
+      {{- with .sendInterval }}
+      send_interval = {{ . | quote }}
+      {{- end }}
+      {{- with .maxSamplesPerSend }}
+      max_samples_per_send = {{ . }}
+      {{- end }}
+    }
+    {{- end }}
+  }
+  {{- with $remoteWrite.externalLabels }}
+  external_labels = {
+    {{- range $key, $value := . }}
+    {{ $key | quote }} = {{ $value | quote }},
+    {{- end }}
+  }
+  {{- end }}
+  {{- range $relabel := $remoteWrite.writeRelabelConfigs }}
+  write_relabel_config {
+    {{- with $relabel.sourceLabels }}
+    source_labels = [{{- range $index, $label := . }}{{- if $index }}, {{ end }}{{ $label | quote }}{{- end }}]
+    {{- end }}
+    {{- with $relabel.separator }}
+    separator = {{ . | quote }}
+    {{- end }}
+    {{- with $relabel.targetLabel }}
+    target_label = {{ . | quote }}
+    {{- end }}
+    {{- with $relabel.regex }}
+    regex = {{ . | quote }}
+    {{- end }}
+    {{- with $relabel.replacement }}
+    replacement = {{ . | quote }}
+    {{- end }}
+    {{- with $relabel.modulus }}
+    modulus = {{ . }}
+    {{- end }}
+    {{- with $relabel.action }}
+    action = {{ . | quote }}
+    {{- end }}
+  }
+  {{- end }}
+  {{- with $remoteWrite.wal }}
+  wal {
+    {{- with .truncateFrequency }}
+    truncate_frequency = {{ . | quote }}
+    {{- end }}
+    {{- with .minKeepaliveTime }}
+    min_keepalive_time = {{ . | quote }}
+    {{- end }}
+    {{- with .maxKeepaliveTime }}
+    max_keepalive_time = {{ . | quote }}
+    {{- end }}
+  }
+  {{- end }}
+}
 {{- end -}}

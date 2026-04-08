@@ -14,68 +14,18 @@ metadata:
   {{- end }}
 data:
   config.alloy: |
-    {{- range $remoteWrite := .Values.alloy.metrics.remoteWrites }}
-    prometheus.remote_write "{{ $remoteWrite.name }}" {
-      endpoint {
-        url = {{ $remoteWrite.url | quote }}
-        {{- with $remoteWrite.headers }}
-        headers = {
-          {{- range $key, $value := . }}
-          {{ $key | quote }} = {{ $value | quote }},
-          {{- end }}
-        }
-        {{- end }}
-        {{- with $remoteWrite.basicAuth }}
-        basic_auth {
-          username = {{ .username | quote }}
-          password = {{ .password | quote }}
-        }
-        {{- end }}
-        {{- with $remoteWrite.authorization }}
-        authorization {
-          type        = {{ .type | default "Bearer" | quote }}
-          credentials = {{ .credentials | quote }}
-        }
-        {{- end }}
-        {{- with $remoteWrite.bearerToken }}
-        bearer_token = {{ . | quote }}
-        {{- end }}
-        {{- with $remoteWrite.tlsConfig }}
-        tls_config {
-          {{- with .caFile }}
-          ca_file = {{ . | quote }}
-          {{- end }}
-          {{- with .certFile }}
-          cert_file = {{ . | quote }}
-          {{- end }}
-          {{- with .keyFile }}
-          key_file = {{ . | quote }}
-          {{- end }}
-          {{- with .serverName }}
-          server_name = {{ . | quote }}
-          {{- end }}
-          {{- if hasKey . "insecureSkipVerify" }}
-          insecure_skip_verify = {{ .insecureSkipVerify }}
-          {{- end }}
-        }
-        {{- end }}
-      }
-      {{- with $remoteWrite.externalLabels }}
-      external_labels = {
-        {{- range $key, $value := . }}
-        {{ $key | quote }} = {{ $value | quote }},
-        {{- end }}
-      }
-      {{- end }}
-    }
+    {{- with .Values.alloy.metrics.prometheusWrite }}
+    {{- if .enabled }}
+    {{- include "alloy-config.renderRemoteWrite" . | nindent 4 }}
 
+    {{- end }}
     {{- end }}
     {{- range $exporter := .Values.alloy.metrics.blackboxExporters }}
     {{- if $exporter.enabled }}
     {{- if not (or $exporter.configFile $exporter.config) }}
     {{- fail (printf "alloy.metrics.blackboxExporters[%s] must set either configFile or config" $exporter.name) }}
     {{- end }}
-    prometheus.exporter.blackbox "{{ $exporter.name }}" {
+    prometheus.exporter.blackbox "{{ include "alloy-config.componentLabel" $exporter.name }}" {
       {{- with $exporter.configFile }}
       config_file = {{ . | quote }}
       {{- end }}
@@ -119,17 +69,8 @@ data:
     {{- end }}
     {{- range $job := .Values.alloy.metrics.scrapeJobs }}
     {{- if $job.enabled }}
-    prometheus.scrape "{{ $job.name }}" {
-      targets = [
-        {{- range $target := $job.targets }}
-        {
-          "__address__" = {{ $target.address | quote }},
-          {{- range $key, $value := $target.labels }}
-          {{ $key | quote }} = {{ $value | quote }},
-          {{- end }}
-        },
-        {{- end }}
-      ]
+    prometheus.scrape "{{ include "alloy-config.componentLabel" $job.name }}" {
+      {{- include "alloy-config.renderScrapeTargets" (dict "root" $ "job" $job) | nindent 6 }}
       {{- if $job.forwardTo }}
       forward_to = [{{- range $index, $receiver := $job.forwardTo }}{{- if $index }}, {{ end }}{{ $receiver }}{{- end }}]
       {{- else }}

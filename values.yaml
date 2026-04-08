@@ -9,7 +9,24 @@ alloy:
     annotations: {}
 
   metrics:
-    remoteWrites: []
+    prometheusWrite:
+      enabled: false
+      name: prometheus
+      url: ""
+      endpointName: ""
+      remoteTimeout: ""
+      headers: {}
+      basicAuth: {}
+      authorization: {}
+      bearerToken: ""
+      bearerTokenFile: ""
+      externalLabels: {}
+      writeRelabelConfigs: []
+      tlsConfig: {}
+      queueConfig: {}
+      metadataConfig: {}
+      wal: {}
+
     blackboxExporters:
       - name: http-probe
         enabled: false
@@ -26,6 +43,8 @@ alloy:
     scrapeJobs:
       - name: external-metrics
         enabled: true
+        blackboxExporter: ""
+        targetsFrom: ""
         targets:
           - address: "example.com:9100"
             labels:

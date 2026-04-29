@@ -67,6 +67,9 @@ alloy:
         metricsPath: "/metrics"
         scheme: "http"
         bearerToken: "replace-me"
+        tlsConfig:
+          minVersion: "TLS13"
+          insecureSkipVerify: true
         clustering:
           enabled: false
       http-probe:
@@ -87,6 +90,8 @@ alloy:
 - `alloy.metrics.scrapeJobs` is merge-friendly as a map keyed by scrape job name, so multiple Helm values files can contribute jobs without replacing the whole collection.
 - A scrape job can source targets from `targets` (static list), `blackboxExporter` (named `prometheus.exporter.blackbox` component), or `targetsFrom` (raw Alloy expression).
 - A scrape job can set `bearerToken` or `bearerTokenFile` when the scrape endpoint requires bearer-token authentication.
+- A scrape job can set `tlsConfig.insecureSkipVerify: true` for HTTPS endpoints with self-signed certificates.
+- A scrape job `tlsConfig` supports `caFile`, `certFile`, `keyFile`, `serverName`, `minVersion`, and `insecureSkipVerify`.
 - For backward compatibility, the chart still accepts the older list form of `scrapeJobs`, but the map form is recommended.
 - Prometheus must have remote write ingest enabled for this to work, typically by exposing `/api/v1/write` with the Prometheus remote write receiver turned on.
 - `alloy.metrics.prometheusWrite` supports common writer options such as `remoteTimeout`, `headers`, `basicAuth`, `authorization`, `bearerToken`, `bearerTokenFile`, `tlsConfig`, `queueConfig`, `metadataConfig`, `writeRelabelConfigs`, `externalLabels`, and `wal`.

@@ -128,6 +128,9 @@ data:
         {{- with .serverName }}
         server_name = {{ . | quote }}
         {{- end }}
+        {{- with .minVersion }}
+        min_version = {{ . | quote }}
+        {{- end }}
         {{- if hasKey . "insecureSkipVerify" }}
         insecure_skip_verify = {{ .insecureSkipVerify }}
         {{- end }}

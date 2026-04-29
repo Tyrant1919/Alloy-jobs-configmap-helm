@@ -10,25 +10,56 @@ alloy:
 
   metrics:
     prometheusWrite:
-      enabled: false
+      enabled: true
       name: prometheus
       url: ""
       endpointName: ""
       remoteTimeout: ""
       headers: {}
-      basicAuth: {}
-      authorization: {}
+      basicAuth:
+        username: ""
+        password: ""
+      authorization:
+        type: ""
+        credentials: ""
       bearerToken: ""
       bearerTokenFile: ""
       externalLabels: {}
-      writeRelabelConfigs: []
-      tlsConfig: {}
-      queueConfig: {}
-      metadataConfig: {}
-      wal: {}
+      writeRelabelConfigs:
+        - sourceLabels: []
+          separator: ""
+          targetLabel: ""
+          regex: ""
+          replacement: ""
+          modulus: 0
+          action: ""
+      tlsConfig:
+        caFile: ""
+        certFile: ""
+        keyFile: ""
+        serverName: ""
+        minVersion: ""
+        insecureSkipVerify: false
+      queueConfig:
+        capacity: 0
+        minShards: 0
+        maxShards: 0
+        maxSamplesPerSend: 0
+        batchSendDeadline: ""
+        minBackoff: ""
+        maxBackoff: ""
+        retryOnHttp429: false
+      metadataConfig:
+        send: false
+        sendInterval: ""
+        maxSamplesPerSend: 0
+      wal:
+        truncateFrequency: ""
+        minKeepaliveTime: ""
+        maxKeepaliveTime: ""
 
     blackboxExporters:
-      http-probe:
+      example-blackbox-job:
         enabled: false
         configFile: ""
         config: ""
@@ -40,5 +71,37 @@ alloy:
             module: "http_2xx"
             labels:
               env: dev
-    scrapeJobs: {}
+    scrapeJobs:
+      example-job:
+        enabled: true
+        targetsFrom: ""
+        blackboxExporter: ""
+        targets:
+          - address: "server-1.example.net:9100"
+            labels:
+              job: example-job
+        forwardTo: []
+        bearerToken: ""
+        bearerTokenFile: ""
+        scrapeInterval: ""
+        scrapeTimeout: ""
+        metricsPath: ""
+        scheme: ""
+        honorLabels: false
+        honorTimestamps: false
+        params:
+          match[]:
+            - up
+        authorization:
+          type: ""
+          credentials: ""
+        tlsConfig:
+          caFile: ""
+          certFile: ""
+          keyFile: ""
+          serverName: ""
+          minVersion: ""
+          insecureSkipVerify: false
+        clustering:
+          enabled: false
   extraConfig: ""

@@ -33,7 +33,7 @@ alloy:
         truncateFrequency: "2h"
 
     blackboxExporters:
-      - name: http-probe
+      http-probe:
         enabled: true
         config: |
           modules:
@@ -87,6 +87,8 @@ alloy:
 
 - If a scrape job omits `forwardTo`, the chart automatically forwards to `alloy.metrics.prometheusWrite` when it is enabled.
 - If you want to forward somewhere else, set `forwardTo` explicitly with Alloy receiver references.
+- `alloy.metrics.blackboxExporters` is merge-friendly as a map keyed by exporter name, so multiple Helm values files can contribute exporters without replacing the whole collection.
+- Scrape jobs default to enabled; set `enabled: false` only when you want to suppress rendering a specific job.
 - `alloy.metrics.scrapeJobs` is merge-friendly as a map keyed by scrape job name, so multiple Helm values files can contribute jobs without replacing the whole collection.
 - A scrape job can source targets from `targets` (static list), `blackboxExporter` (named `prometheus.exporter.blackbox` component), or `targetsFrom` (raw Alloy expression).
 - A scrape job can set `bearerToken` or `bearerTokenFile` when the scrape endpoint requires bearer-token authentication.
@@ -96,5 +98,6 @@ alloy:
 - Prometheus must have remote write ingest enabled for this to work, typically by exposing `/api/v1/write` with the Prometheus remote write receiver turned on.
 - `alloy.metrics.prometheusWrite` supports common writer options such as `remoteTimeout`, `headers`, `basicAuth`, `authorization`, `bearerToken`, `bearerTokenFile`, `tlsConfig`, `queueConfig`, `metadataConfig`, `writeRelabelConfigs`, `externalLabels`, and `wal`.
 - Each enabled `prometheus.exporter.blackbox` entry must set either `configFile` or `config`.
+- Blackbox exporters default to enabled; set `enabled: false` only when you want to suppress rendering a specific exporter.
 - For `prometheus.exporter.blackbox`, use either `targetBlocks` or `targets`; the template prefers `targets` when both are set.
 - `alloy.extraConfig` is appended verbatim to the generated `config.alloy`.

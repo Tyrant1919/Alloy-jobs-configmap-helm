@@ -62,6 +62,101 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 {{- end -}}
 
+{{- define "alloy-config.blackboxExportersList" -}}
+{{- $exporters := .Values.alloy.metrics.blackboxExporters | default (dict) -}}
+{{- if kindIs "map" $exporters -}}
+{{- $normalized := list -}}
+{{- range $name := keys $exporters | sortAlpha -}}
+  {{- $exporter := deepCopy (index $exporters $name) -}}
+  {{- $_ := set $exporter "name" $name -}}
+  {{- $normalized = append $normalized $exporter -}}
+{{- end -}}
+{{- toYaml $normalized -}}
+{{- else -}}
+{{- fail "alloy.metrics.blackboxExporters must be a map keyed by exporter name" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "alloy-config.renderAuthorization" -}}
+{{- with . }}
+authorization {
+  type        = {{ .type | default "Bearer" | quote }}
+  credentials = {{ .credentials | quote }}
+}
+{{- end -}}
+{{- end -}}
+
+{{- define "alloy-config.renderTlsConfig" -}}
+{{- with . }}
+tls_config {
+  {{- with .caFile }}
+  ca_file = {{ . | quote }}
+  {{- end }}
+  {{- with .certFile }}
+  cert_file = {{ . | quote }}
+  {{- end }}
+  {{- with .keyFile }}
+  key_file = {{ . | quote }}
+  {{- end }}
+  {{- with .serverName }}
+  server_name = {{ . | quote }}
+  {{- end }}
+  {{- with .minVersion }}
+  min_version = {{ . | quote }}
+  {{- end }}
+  {{- if hasKey . "insecureSkipVerify" }}
+  insecure_skip_verify = {{ .insecureSkipVerify }}
+  {{- end }}
+}
+{{- end -}}
+{{- end -}}
+
+{{- define "alloy-config.renderBlackboxExporter" -}}
+{{- $exporter := . -}}
+{{- if not (or $exporter.configFile $exporter.config) -}}
+{{- fail (printf "alloy.metrics.blackboxExporters[%s] must set either configFile or config" $exporter.name) -}}
+{{- end -}}
+prometheus.exporter.blackbox "{{ include "alloy-config.componentLabel" $exporter.name }}" {
+  {{- with $exporter.configFile }}
+  config_file = {{ . | quote }}
+  {{- end }}
+  {{- with $exporter.config }}
+  config = {{ . | toJson }}
+  {{- end }}
+  {{- with $exporter.probeTimeoutOffset }}
+  probe_timeout_offset = {{ . | quote }}
+  {{- end }}
+  {{- with $exporter.targets }}
+  targets = [
+    {{- range . }}
+    {
+      {{- range $key, $value := . }}
+      {{ $key | quote }} = {{ $value | quote }},
+      {{- end }}
+    },
+    {{- end }}
+  ]
+  {{- else }}
+  {{- range $target := $exporter.targetBlocks }}
+  target {
+    name    = {{ $target.name | quote }}
+    address = {{ $target.address | quote }}
+    {{- with $target.module }}
+    module  = {{ . | quote }}
+    {{- end }}
+    {{- with $target.labels }}
+    labels = {
+      {{- range $key, $value := . }}
+      {{ $key | quote }} = {{ $value | quote }},
+      {{- end }}
+    }
+    {{- end }}
+  }
+  {{- end }}
+  {{- end }}
+}
+{{- end -}}
+
 {{- define "alloy-config.renderScrapeTargets" -}}
 {{- $job := .job -}}
 {{- if $job.targetsFrom }}
@@ -93,6 +188,8 @@ targets = [
 {{- fail (printf "prometheus remote write entry %q must set url" $remoteWrite.name) -}}
 {{- end -}}
 {{- $componentLabel := include "alloy-config.componentLabel" $remoteWrite.name -}}
+{{- $authorization := include "alloy-config.renderAuthorization" $remoteWrite.authorization | trim -}}
+{{- $tlsConfig := include "alloy-config.renderTlsConfig" $remoteWrite.tlsConfig | trim -}}
 prometheus.remote_write "{{ $componentLabel }}" {
   endpoint {
     url = {{ $remoteWrite.url | quote }}
@@ -115,11 +212,8 @@ prometheus.remote_write "{{ $componentLabel }}" {
       password = {{ .password | quote }}
     }
     {{- end }}
-    {{- with $remoteWrite.authorization }}
-    authorization {
-      type        = {{ .type | default "Bearer" | quote }}
-      credentials = {{ .credentials | quote }}
-    }
+    {{- with $authorization }}
+    {{ . | nindent 4 }}
     {{- end }}
     {{- with $remoteWrite.bearerToken }}
     bearer_token = {{ . | quote }}
@@ -127,27 +221,8 @@ prometheus.remote_write "{{ $componentLabel }}" {
     {{- with $remoteWrite.bearerTokenFile }}
     bearer_token_file = {{ . | quote }}
     {{- end }}
-    {{- with $remoteWrite.tlsConfig }}
-    tls_config {
-      {{- with .caFile }}
-      ca_file = {{ . | quote }}
-      {{- end }}
-      {{- with .certFile }}
-      cert_file = {{ . | quote }}
-      {{- end }}
-      {{- with .keyFile }}
-      key_file = {{ . | quote }}
-      {{- end }}
-      {{- with .serverName }}
-      server_name = {{ . | quote }}
-      {{- end }}
-      {{- with .minVersion }}
-      min_version = {{ . | quote }}
-      {{- end }}
-      {{- if hasKey . "insecureSkipVerify" }}
-      insecure_skip_verify = {{ .insecureSkipVerify }}
-      {{- end }}
-    }
+    {{- with $tlsConfig }}
+    {{ . | nindent 4 }}
     {{- end }}
     {{- with $remoteWrite.queueConfig }}
     queue_config {

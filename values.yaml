@@ -28,7 +28,7 @@ alloy:
       wal: {}
 
     blackboxExporters:
-      - name: http-probe
+      http-probe:
         enabled: false
         configFile: ""
         config: ""

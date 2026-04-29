@@ -14,6 +14,7 @@ metadata:
   {{- end }}
 data:
   config.alloy: |
+    {{- $blackboxExporters := include "alloy-config.blackboxExportersList" . | fromYamlArray }}
     {{- $scrapeJobs := include "alloy-config.scrapeJobsList" . | fromYamlArray }}
     {{- with .Values.alloy.metrics.prometheusWrite }}
     {{- if .enabled }}
@@ -21,55 +22,16 @@ data:
 
     {{- end }}
     {{- end }}
-    {{- range $exporter := .Values.alloy.metrics.blackboxExporters }}
-    {{- if $exporter.enabled }}
-    {{- if not (or $exporter.configFile $exporter.config) }}
-    {{- fail (printf "alloy.metrics.blackboxExporters[%s] must set either configFile or config" $exporter.name) }}
-    {{- end }}
-    prometheus.exporter.blackbox "{{ include "alloy-config.componentLabel" $exporter.name }}" {
-      {{- with $exporter.configFile }}
-      config_file = {{ . | quote }}
-      {{- end }}
-      {{- with $exporter.config }}
-      config = {{ . | toJson }}
-      {{- end }}
-      {{- with $exporter.probeTimeoutOffset }}
-      probe_timeout_offset = {{ . | quote }}
-      {{- end }}
-      {{- with $exporter.targets }}
-      targets = [
-        {{- range . }}
-        {
-          {{- range $key, $value := . }}
-          {{ $key | quote }} = {{ $value | quote }},
-          {{- end }}
-        },
-        {{- end }}
-      ]
-      {{- else }}
-      {{- range $target := $exporter.targetBlocks }}
-      target {
-        name    = {{ $target.name | quote }}
-        address = {{ $target.address | quote }}
-        {{- with $target.module }}
-        module  = {{ . | quote }}
-        {{- end }}
-        {{- with $target.labels }}
-        labels = {
-          {{- range $key, $value := . }}
-          {{ $key | quote }} = {{ $value | quote }},
-          {{- end }}
-        }
-        {{- end }}
-      }
-      {{- end }}
-      {{- end }}
-    }
+    {{- range $exporter := $blackboxExporters }}
+    {{- if ne $exporter.enabled false }}
+    {{- include "alloy-config.renderBlackboxExporter" $exporter | nindent 4 }}
 
     {{- end }}
     {{- end }}
     {{- range $job := $scrapeJobs }}
-    {{- if $job.enabled }}
+    {{- if ne $job.enabled false }}
+    {{- $authorization := include "alloy-config.renderAuthorization" $job.authorization | trim }}
+    {{- $tlsConfig := include "alloy-config.renderTlsConfig" $job.tlsConfig | trim }}
     prometheus.scrape "{{ include "alloy-config.componentLabel" $job.name }}" {
       {{- include "alloy-config.renderScrapeTargets" (dict "root" $ "job" $job) | nindent 6 }}
       {{- if $job.forwardTo }}
@@ -108,33 +70,11 @@ data:
         {{- end }}
       }
       {{- end }}
-      {{- with $job.authorization }}
-      authorization {
-        type        = {{ .type | default "Bearer" | quote }}
-        credentials = {{ .credentials | quote }}
-      }
+      {{- with $authorization }}
+      {{ . | nindent 6 }}
       {{- end }}
-      {{- with $job.tlsConfig }}
-      tls_config {
-        {{- with .caFile }}
-        ca_file = {{ . | quote }}
-        {{- end }}
-        {{- with .certFile }}
-        cert_file = {{ . | quote }}
-        {{- end }}
-        {{- with .keyFile }}
-        key_file = {{ . | quote }}
-        {{- end }}
-        {{- with .serverName }}
-        server_name = {{ . | quote }}
-        {{- end }}
-        {{- with .minVersion }}
-        min_version = {{ . | quote }}
-        {{- end }}
-        {{- if hasKey . "insecureSkipVerify" }}
-        insecure_skip_verify = {{ .insecureSkipVerify }}
-        {{- end }}
-      }
+      {{- with $tlsConfig }}
+      {{ . | nindent 6 }}
       {{- end }}
       {{- with $job.clustering }}
       clustering {

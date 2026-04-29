@@ -40,27 +40,5 @@ alloy:
             module: "http_2xx"
             labels:
               env: dev
-    scrapeJobs:
-      - name: external-metrics
-        enabled: true
-        blackboxExporter: ""
-        targetsFrom: ""
-        targets:
-          - address: "example.com:9100"
-            labels:
-              job: external-metrics
-              environment: prod
-        forwardTo: []
-        scrapeInterval: "30s"
-        scrapeTimeout: "10s"
-        metricsPath: "/metrics"
-        scheme: "http"
-        honorLabels: false
-        honorTimestamps: true
-        params: {}
-        clustering:
-          enabled: false
-        tlsConfig: {}
-        authorization: {}
-
+    scrapeJobs: {}
   extraConfig: ""

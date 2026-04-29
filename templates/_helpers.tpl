@@ -45,6 +45,23 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 [{{- range $index, $receiver := $receivers }}{{- if $index }}, {{ end }}{{ $receiver }}{{- end }}]
 {{- end -}}
 
+{{- define "alloy-config.scrapeJobsList" -}}
+{{- $jobs := .Values.alloy.metrics.scrapeJobs | default (dict) -}}
+{{- if kindIs "slice" $jobs -}}
+{{- toYaml $jobs -}}
+{{- else if kindIs "map" $jobs -}}
+{{- $normalized := list -}}
+{{- range $name := keys $jobs | sortAlpha -}}
+  {{- $job := deepCopy (index $jobs $name) -}}
+  {{- $_ := set $job "name" $name -}}
+  {{- $normalized = append $normalized $job -}}
+{{- end -}}
+{{- toYaml $normalized -}}
+{{- else -}}
+{{- fail "alloy.metrics.scrapeJobs must be either a list or a map keyed by scrape job name" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "alloy-config.renderScrapeTargets" -}}
 {{- $job := .job -}}
 {{- if $job.targetsFrom }}
@@ -63,7 +80,7 @@ targets = [
   {{- end }}
 ]
 {{- else }}
-{{- fail (printf "alloy.metrics.scrapeJobs[%s] must set one of targetsFrom, blackboxExporter, or targets" $job.name) }}
+{{- fail (printf "alloy.metrics.scrapeJobs[%s] must set one of targetsFrom, blackboxExporter, or targets" ($job.name | default "unknown")) }}
 {{- end }}
 {{- end -}}
 

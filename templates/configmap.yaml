@@ -14,6 +14,7 @@ metadata:
   {{- end }}
 data:
   config.alloy: |
+    {{- $scrapeJobs := include "alloy-config.scrapeJobsList" . | fromYamlArray }}
     {{- with .Values.alloy.metrics.prometheusWrite }}
     {{- if .enabled }}
     {{- include "alloy-config.renderRemoteWrite" . | nindent 4 }}
@@ -67,7 +68,7 @@ data:
 
     {{- end }}
     {{- end }}
-    {{- range $job := .Values.alloy.metrics.scrapeJobs }}
+    {{- range $job := $scrapeJobs }}
     {{- if $job.enabled }}
     prometheus.scrape "{{ include "alloy-config.componentLabel" $job.name }}" {
       {{- include "alloy-config.renderScrapeTargets" (dict "root" $ "job" $job) | nindent 6 }}
@@ -75,6 +76,12 @@ data:
       forward_to = [{{- range $index, $receiver := $job.forwardTo }}{{- if $index }}, {{ end }}{{ $receiver }}{{- end }}]
       {{- else }}
       forward_to = {{ include "alloy-config.defaultForwardTo" $ }}
+      {{- end }}
+      {{- with $job.bearerToken }}
+      bearer_token = {{ . | quote }}
+      {{- end }}
+      {{- with $job.bearerTokenFile }}
+      bearer_token_file = {{ . | quote }}
       {{- end }}
       {{- with $job.scrapeInterval }}
       scrape_interval = {{ . | quote }}

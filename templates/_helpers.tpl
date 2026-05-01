@@ -78,16 +78,18 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
 {{- define "alloy-config.renderAuthorization" -}}
-{{- with . }}
+{{- if and . .credentials }}
 authorization {
   type        = {{ .type | default "Bearer" | quote }}
-  credentials = {{ .credentials | quote }}
+  {{- with .credentials }}
+  credentials = {{ . | quote }}
+  {{- end }}
 }
 {{- end -}}
 {{- end -}}
 
 {{- define "alloy-config.renderTlsConfig" -}}
-{{- with . }}
+{{- if and . (or .caFile .certFile .keyFile .serverName .minVersion (and (hasKey . "insecureSkipVerify") .insecureSkipVerify)) }}
 tls_config {
   {{- with .caFile }}
   ca_file = {{ . | quote }}
@@ -106,6 +108,53 @@ tls_config {
   {{- end }}
   {{- if hasKey . "insecureSkipVerify" }}
   insecure_skip_verify = {{ .insecureSkipVerify }}
+  {{- end }}
+}
+{{- end -}}
+{{- end -}}
+
+{{- define "alloy-config.renderQueueConfig" -}}
+{{- if and . (or .capacity .minShards .maxShards .maxSamplesPerSend .batchSendDeadline .minBackoff .maxBackoff (and (hasKey . "retryOnHttp429") .retryOnHttp429)) }}
+queue_config {
+  {{- with .capacity }}
+  capacity = {{ . }}
+  {{- end }}
+  {{- with .minShards }}
+  min_shards = {{ . }}
+  {{- end }}
+  {{- with .maxShards }}
+  max_shards = {{ . }}
+  {{- end }}
+  {{- with .maxSamplesPerSend }}
+  max_samples_per_send = {{ . }}
+  {{- end }}
+  {{- with .batchSendDeadline }}
+  batch_send_deadline = {{ . | quote }}
+  {{- end }}
+  {{- with .minBackoff }}
+  min_backoff = {{ . | quote }}
+  {{- end }}
+  {{- with .maxBackoff }}
+  max_backoff = {{ . | quote }}
+  {{- end }}
+  {{- if and (hasKey . "retryOnHttp429") .retryOnHttp429 }}
+  retry_on_http_429 = {{ .retryOnHttp429 }}
+  {{- end }}
+}
+{{- end -}}
+{{- end -}}
+
+{{- define "alloy-config.renderMetadataConfig" -}}
+{{- if and . (or (hasKey . "send") .sendInterval .maxSamplesPerSend) }}
+metadata_config {
+  {{- if hasKey . "send" }}
+  send = {{ .send }}
+  {{- end }}
+  {{- with .sendInterval }}
+  send_interval = {{ . | quote }}
+  {{- end }}
+  {{- with .maxSamplesPerSend }}
+  max_samples_per_send = {{ . }}
   {{- end }}
 }
 {{- end -}}
@@ -190,6 +239,8 @@ targets = [
 {{- $componentLabel := include "alloy-config.componentLabel" $remoteWrite.name -}}
 {{- $authorization := include "alloy-config.renderAuthorization" $remoteWrite.authorization | trim -}}
 {{- $tlsConfig := include "alloy-config.renderTlsConfig" $remoteWrite.tlsConfig | trim -}}
+{{- $queueConfig := include "alloy-config.renderQueueConfig" $remoteWrite.queueConfig | trim -}}
+{{- $metadataConfig := include "alloy-config.renderMetadataConfig" $remoteWrite.metadataConfig | trim -}}
 prometheus.remote_write "{{ $componentLabel }}" {
   endpoint {
     url = {{ $remoteWrite.url | quote }}
@@ -206,10 +257,14 @@ prometheus.remote_write "{{ $componentLabel }}" {
       {{- end }}
     }
     {{- end }}
-    {{- with $remoteWrite.basicAuth }}
+    {{- if and $remoteWrite.basicAuth (or $remoteWrite.basicAuth.username $remoteWrite.basicAuth.password) }}
     basic_auth {
-      username = {{ .username | quote }}
-      password = {{ .password | quote }}
+      {{- with $remoteWrite.basicAuth.username }}
+      username = {{ . | quote }}
+      {{- end }}
+      {{- with $remoteWrite.basicAuth.password }}
+      password = {{ . | quote }}
+      {{- end }}
     }
     {{- end }}
     {{- with $authorization }}
@@ -224,46 +279,11 @@ prometheus.remote_write "{{ $componentLabel }}" {
     {{- with $tlsConfig }}
     {{ . | nindent 4 }}
     {{- end }}
-    {{- with $remoteWrite.queueConfig }}
-    queue_config {
-      {{- with .capacity }}
-      capacity = {{ . }}
-      {{- end }}
-      {{- with .minShards }}
-      min_shards = {{ . }}
-      {{- end }}
-      {{- with .maxShards }}
-      max_shards = {{ . }}
-      {{- end }}
-      {{- with .maxSamplesPerSend }}
-      max_samples_per_send = {{ . }}
-      {{- end }}
-      {{- with .batchSendDeadline }}
-      batch_send_deadline = {{ . | quote }}
-      {{- end }}
-      {{- with .minBackoff }}
-      min_backoff = {{ . | quote }}
-      {{- end }}
-      {{- with .maxBackoff }}
-      max_backoff = {{ . | quote }}
-      {{- end }}
-      {{- if hasKey . "retryOnHttp429" }}
-      retry_on_http_429 = {{ .retryOnHttp429 }}
-      {{- end }}
-    }
+    {{- with $queueConfig }}
+    {{ . | nindent 4 }}
     {{- end }}
-    {{- with $remoteWrite.metadataConfig }}
-    metadata_config {
-      {{- if hasKey . "send" }}
-      send = {{ .send }}
-      {{- end }}
-      {{- with .sendInterval }}
-      send_interval = {{ . | quote }}
-      {{- end }}
-      {{- with .maxSamplesPerSend }}
-      max_samples_per_send = {{ . }}
-      {{- end }}
-    }
+    {{- with $metadataConfig }}
+    {{ . | nindent 4 }}
     {{- end }}
   }
   {{- with $remoteWrite.externalLabels }}

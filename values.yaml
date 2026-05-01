@@ -16,47 +16,16 @@ alloy:
       endpointName: ""
       remoteTimeout: ""
       headers: {}
-      basicAuth:
-        username: ""
-        password: ""
-      authorization:
-        type: ""
-        credentials: ""
+      basicAuth: {}
+      authorization: {}
       bearerToken: ""
       bearerTokenFile: ""
       externalLabels: {}
-      writeRelabelConfigs:
-        - sourceLabels: []
-          separator: ""
-          targetLabel: ""
-          regex: ""
-          replacement: ""
-          modulus: 0
-          action: ""
-      tlsConfig:
-        caFile: ""
-        certFile: ""
-        keyFile: ""
-        serverName: ""
-        minVersion: ""
-        insecureSkipVerify: false
-      queueConfig:
-        capacity: 0
-        minShards: 0
-        maxShards: 0
-        maxSamplesPerSend: 0
-        batchSendDeadline: ""
-        minBackoff: ""
-        maxBackoff: ""
-        retryOnHttp429: false
-      metadataConfig:
-        send: false
-        sendInterval: ""
-        maxSamplesPerSend: 0
-      wal:
-        truncateFrequency: ""
-        minKeepaliveTime: ""
-        maxKeepaliveTime: ""
+      writeRelabelConfigs: []
+      tlsConfig: {}
+      queueConfig: {}
+      metadataConfig: {}
+      wal: {}
 
     blackboxExporters:
       example-blackbox-job:
@@ -73,7 +42,7 @@ alloy:
               env: dev
     scrapeJobs:
       example-job:
-        enabled: true
+        enabled: false
         targetsFrom: ""
         blackboxExporter: ""
         targets:
